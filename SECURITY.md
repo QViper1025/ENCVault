@@ -10,7 +10,7 @@ Describe what happens, how to repeat it, and which version you use (it is shown 
 
 ## Supported versions
 
-Only the [latest release](https://github.com/QViper1025/ENCVault/releases/latest) gets fixes.
+Only the [latest version](https://github.com/QViper1025/ENCVault/releases) gets fixes.
 
 ## Known limits
 

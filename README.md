@@ -1,12 +1,12 @@
 # ENCVault
 
-[![Latest release](https://img.shields.io/github/v/release/QViper1025/ENCVault)](https://github.com/QViper1025/ENCVault/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/QViper1025/ENCVault)](https://github.com/QViper1025/ENCVault/releases)
 [![Tests](https://github.com/QViper1025/ENCVault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/QViper1025/ENCVault/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 File encryption for Windows. ENCVault works fully offline: it never connects to the internet, and there is no account.
 
-**[Download the installer](https://github.com/QViper1025/ENCVault/releases/latest)** for Windows 10 and 11 (64-bit). It needs no Python and no administrator rights.
+**[Download the installer](https://github.com/QViper1025/ENCVault/raw/main/ENCVaultSetup.exe)** (71 MB) for Windows 10 and 11, 64-bit. It needs no Python and no administrator rights.
 
 ![The Encrypt tab with three files, a password and the Encrypt button](docs/images/encrypt.png)
 
@@ -30,8 +30,8 @@ File encryption for Windows. ENCVault works fully offline: it never connects to 
 
 ## Install
 
-1. Download `ENCVaultSetup.exe` from the [latest release](https://github.com/QViper1025/ENCVault/releases/latest).
-2. Start it. The program is not digitally signed, so Windows may show "Windows protected your PC". To check your download first, compare the result of this command with `SHA256SUMS.txt` in the release:
+1. Download [`ENCVaultSetup.exe`](https://github.com/QViper1025/ENCVault/raw/main/ENCVaultSetup.exe). All published versions are on the [releases page](https://github.com/QViper1025/ENCVault/releases).
+2. Start it. The program is not digitally signed, so Windows may show "Windows protected your PC". To check your download first, compare the result of this command with [`SHA256SUMS.txt`](SHA256SUMS.txt):
    ```
    certutil -hashfile ENCVaultSetup.exe SHA256
    ```
@@ -48,7 +48,7 @@ You need Windows, an internet connection and [Python 3.10 or newer](https://www.
 2. Open the `ENCVault` folder and double-click `build.bat`.
 3. Leave "Installer" ticked and choose **Build**. The result is `ENCVault\dist\ENCVaultSetup.exe`.
 
-A file you build yourself has a different checksum than the one in the release. That is normal.
+A file you build yourself has a different checksum than the published one. That is normal.
 
 Do not share `dist\ENCVault` or a file named `encvault.admin`. They contain your admin passkey as a hash.
 
@@ -75,7 +75,8 @@ Section 11 of the [manual](ENCVault/README.txt) has the complete list. To report
 
 | Path | Contents |
 | --- | --- |
-| `ENCVaultSetup.exe` | The current installer, the same file as in the latest release |
+| `ENCVaultSetup.exe` | The current installer |
+| `SHA256SUMS.txt` | Its checksum |
 | `ENCVault/` | Complete source code, tests, manual and `build.bat` |
 | `licenses/` | Licenses of the parts ENCVault is built on |
 
