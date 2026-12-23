@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Never attach real vaults, key files, passwords or your `encvault.admin` file.** Check screenshots for private names.
+        **Never attach real vaults, key files, password files, passwords or your `encvault.admin` file.** Check screenshots for private names.
         For a security problem, use [Report a vulnerability](https://github.com/QViper1025/ENCVault/security/advisories/new) instead.
   - type: textarea
     id: what
@@ -27,7 +27,7 @@ body:
     attributes:
       label: ENCVault version
       description: Shown next to the name in the ENCVault window
-      placeholder: "3.2"
+      placeholder: "3.3"
     validations:
       required: true
   - type: dropdown

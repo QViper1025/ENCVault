@@ -406,7 +406,7 @@ def default_zip() -> Path:
     d = desktop_dir()
     if is_synced(d) or not d.is_dir():
         d = Path(os.environ.get("USERPROFILE") or Path.home())
-    return core.unique_path(d / f"ENCVault directories {time.strftime('%Y-%m-%d')}.zip")
+    return core.unique_path(d / f"ENCVault data {time.strftime('%Y-%m-%d')}.zip")
 
 
 def zip_problem(dest, plan: Plan, groups: set) -> Optional[str]:

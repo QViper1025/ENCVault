@@ -1,0 +1,47 @@
+name: Installer check
+
+# Makes sure that the published ENCVaultSetup.exe matches SHA256SUMS.txt, and that it and every program in it start on Windows.
+on:
+  push:
+    paths: ["ENCVaultSetup.exe", "SHA256SUMS.txt", ".github/workflows/installer-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - name: Checksum
+        run: |
+          $want = (Get-Content SHA256SUMS.txt).Split(' ')[0]
+          $have = (Get-FileHash ENCVaultSetup.exe -Algorithm SHA256).Hash.ToLower()
+          "expected $want"; "found    $have"
+          if ($want -ne $have) { exit 1 }
+      - name: Start the installer and its programs
+        run: |
+          function Wait-Window($name, $title) {
+            foreach ($i in 1..90) {
+              $w = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like $title }
+              if ($w) { "ok  $name shows '$($w[0].MainWindowTitle)'"; return }
+              Start-Sleep 1
+            }
+            Write-Error "$name did not show a window"; exit 1
+          }
+          Start-Process .\ENCVaultSetup.exe
+          Wait-Window ENCVaultSetup 'ENCVault Setup*'
+          $payload = Get-ChildItem $env:TEMP -Directory -Filter '_MEI*' | ForEach-Object { Join-Path $_.FullName payload } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $folder = Join-Path $env:RUNNER_TEMP 'ENCVault'
+          Copy-Item $payload $folder -Recurse
+          Stop-Process -Name ENCVaultSetup -Force
+          foreach ($p in 'ENCVault', 'ENCVaultAdmin', 'ENCVaultUninstall') {
+            Start-Process (Join-Path $folder "$p.exe")
+            Wait-Window $p '*ENCVault*'
+            Stop-Process -Name $p -Force
+          }

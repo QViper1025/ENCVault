@@ -144,22 +144,28 @@ class Modal(ctk.CTkToplevel):
         self.body = ctk.CTkFrame(self, fg_color="transparent")
         self.body.pack(fill="both", expand=True, padx=18, pady=16)
         self.body.grid_columnconfigure(1, weight=1)
-        self.err = None
+        self.err = self.first = None
 
     def _finish(self, row: int):
         self.err = ctk.CTkLabel(self.body, text="", text_color=BAD, wraplength=420, justify="left", anchor="w")
         self.err.grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.update_idletasks()
-        m = self.master
-        x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
-        y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
+        m, w, h = self.master, self.winfo_reqwidth(), self.winfo_reqheight()        # on Windows it is not visible yet, so it has no size
+        x = min(m.winfo_rootx() + (m.winfo_width() - w) // 2, self.winfo_screenwidth() - w)
+        y = min(m.winfo_rooty() + (m.winfo_height() - h) // 3, self.winfo_screenheight() - h - 60)
         self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
         self.after(80, self._grab)
 
     def _grab(self):
+        """Take the focus once Windows really shows the dialog, and put the cursor into the first field."""
         try:
+            if not self.winfo_viewable():
+                self.after(40, self._grab)
+                return
             self.grab_set()
             self.focus_force()
+            if self.first is not None and self.first.winfo_exists():
+                self.first.focus_set()
         except tk.TclError:
             pass
 

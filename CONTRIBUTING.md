@@ -17,6 +17,6 @@ Bug reports and improvements are welcome.
   They use temporary folders only. GitHub runs them on Windows for every pull request.
 - **File formats:** vaults and keys made with an earlier version must still open.
 
-Never add real vaults, keys, passwords or an `encvault.admin` file to an issue or a pull request.
+Never add real vaults, keys, password files (`.encpass`), passwords or an `encvault.admin` file to an issue or a pull request.
 
 Your contributions are published under the [MIT License](LICENSE).

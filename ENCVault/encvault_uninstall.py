@@ -177,7 +177,7 @@ class Uninstaller(ctk.CTk):
         if plain:
             text += f" {plain} file(s) in them are NOT encrypted and can be read by anybody."
         if pws:
-            text += ("\n" if text else "WARNING: ") + ("Your saved passwords go into the zip file too, still encrypted. ONLY your current admin passkey or "
+            text += ("\nYour saved passwords go into the zip file too" if text else "WARNING: Your saved passwords go into a zip file") + (", still encrypted. ONLY your current admin passkey or "
                                                        "pattern opens them, also after a reinstall. Do not forget it.")
         self.zchk.configure(text="I understand: my directories are unlocked, and anybody who has the zip file can look into them" if what else
                             "I understand: without my current admin passkey or pattern, my saved passwords are lost")

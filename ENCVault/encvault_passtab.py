@@ -35,7 +35,7 @@ class EntryDialog(Modal):
             w.grid(row=i, column=1, sticky="ew", pady=4)
             w.bind("<Return>", lambda _e: self._ok())
             if i == 0:
-                first = w
+                self.first = w
         self.entry = w
         w.configure(show="•")
         b = ctk.CTkFrame(self.body, fg_color="transparent")
@@ -60,7 +60,6 @@ class EntryDialog(Modal):
         self.pw.trace_add("write", lambda *_: self._later())
         self._strength()
         self._finish(6)
-        first.focus_set()
 
     def _toggle(self):
         hidden = self.entry.cget("show") == "•"
@@ -104,6 +103,7 @@ class ImportDialog(Modal):
                      ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         self.panel = UnlockPanel(self.body, lambda: path, self._done, "Import")
         self.panel.grid(row=1, column=0, columnspan=3)
+        self.first = self.panel.entry
         self._finish(2)
 
     def _done(self, priv):
@@ -381,7 +381,8 @@ class PasswordsTab:
                 new = self.store.put(site, user, password, notes, eid)
             except core.EncVaultError as e:
                 return str(e)
-            self.search.delete(0, "end")
+            if self.search.get():                               # (deleting nothing would remove the grey hint)
+                self.search.delete(0, "end")
             self.query.set("")
             self.view.set(SAVED)
             self.render()

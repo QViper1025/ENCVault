@@ -44,7 +44,7 @@ class PasswordDialog(Modal):
         self.entry = ctk.CTkEntry(self.body, textvariable=self.pw, show="•", width=300)
         self.entry.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.entry.bind("<Return>", lambda _e: self._ok())
-        self.entry.focus_set()
+        self.first = self.entry
         bf = ctk.CTkFrame(self.body, fg_color="transparent")
         bf.grid(row=3, column=0, columnspan=3, sticky="e", pady=(12, 0))
         ctk.CTkButton(bf, text="Cancel", width=80, fg_color="transparent", border_width=1,
@@ -83,6 +83,8 @@ class NewDirDialog(Modal):
             e = ctk.CTkEntry(self.body, textvariable=var, width=300, **({"show": "•"} if secret else {}))
             e.grid(row=i, column=1, sticky="ew", pady=4)
             e.bind("<Return>", lambda _e: self._ok())
+            if var is self.name:
+                self.first = e
         ctk.CTkButton(self.body, text="Browse…", width=70, command=self._browse).grid(row=1, column=2, padx=(6, 0))
         bf = ctk.CTkFrame(self.body, fg_color="transparent")
         bf.grid(row=6, column=0, columnspan=3, sticky="e", pady=(12, 0))
