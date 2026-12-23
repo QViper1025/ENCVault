@@ -1,5 +1,5 @@
 """ENCVault Uninstall - removes ENCVault, its folder and itself. Nothing of the user's data is deleted unless it is ticked;
-vault directories that are kept are unlocked and put into one zip file, after a warning.
+vault directories that are kept are unlocked and put into one zip file with the saved passwords, after a warning.
 Unlocked with the admin passkey / pattern."""
 from __future__ import annotations
 
@@ -59,8 +59,9 @@ class Uninstaller(ctk.CTk):
     # ------------------------------------------------------------------ 1: unlock
     def _unlock_page(self):
         self._clear()
-        self._text("This removes ENCVault from this computer. Your vaults, keys and backups are not deleted unless you tick them on the next "
-                   "page. Vault directories that you keep are UNLOCKED and put into one zip file. Unlock with your admin passkey or pattern.")
+        self._text("This removes ENCVault from this computer. Your vaults, keys, backups and saved passwords are not deleted unless you tick them "
+                   "on the next page. Vault directories that you keep are UNLOCKED and put into one zip file, together with your saved "
+                   "passwords, which stay encrypted. Unlock with your admin passkey or pattern.")
         self.panel = UnlockPanel(self.main, core.admin_file_path, lambda _priv: self._plan_page())
         self.panel.pack(pady=14)
         if not core.admin_file_path().is_file():
@@ -81,7 +82,7 @@ class Uninstaller(ctk.CTk):
         box.pack(fill="x", padx=18, pady=(6, 4))
         hot = ctk.CTkFrame(self.main, fg_color="#33290f", border_width=2, border_color=WARN)
         hot.pack(fill="x", padx=18, pady=(0, 8))
-        ctk.CTkLabel(hot, text="Your data: tick only what should be DELETED. Deleted vaults and keys cannot be recovered.", text_color=WARN,
+        ctk.CTkLabel(hot, text="Your data: tick only what should be DELETED. Deleted vaults, keys and passwords cannot be recovered.", text_color=WARN,
                      font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=(6, 2))
         self.counts, self.checks = {}, {}
         for k, label in wipe.GROUPS:
@@ -102,8 +103,8 @@ class Uninstaller(ctk.CTk):
         ghost(zr, "Change…", self._pick_zip, 80).pack(side="right")
         self.zlbl = ctk.CTkLabel(zr, text="", anchor="w", text_color=TXT, wraplength=660, justify="left")
         self.zlbl.pack(side="left", fill="x", expand=True)
-        ctk.CTkCheckBox(self.zbox, text="I understand: my directories are unlocked, and anybody who has the zip file can look into them",
-                        variable=self.zip_ok, command=self._confirmable, border_color=WARN).pack(anchor="w", padx=10, pady=(4, 8))
+        self.zchk = ctk.CTkCheckBox(self.zbox, text="", variable=self.zip_ok, command=self._confirmable, border_color=WARN)
+        self.zchk.pack(anchor="w", padx=10, pady=(4, 8))
         self.zip_ok.set(False)
         self.zip_to = wipe.default_zip()
         bar = self.bar = ctk.CTkFrame(self.main, fg_color="transparent")
@@ -165,13 +166,21 @@ class Uninstaller(ctk.CTk):
             self.zbox.pack_forget()
             return
         n, plain = sum(t.kind == "dir" for t in moved), len(wipe.plain_in_zip(self.plan, g))
-        more = len(moved) - n
+        pws = any(t.kind == "passwords" for t in moved)
+        more = len(moved) - n - pws
         what = " and ".join(([f"{n} vault director{'y' if n == 1 else 'ies'}"] if n else [])
                             + ([f"{more} other vault item(s) from the ENCVault folder"] if more else []))
-        text = (f"WARNING: {what} will be UNLOCKED and moved into one zip file. The directory passwords and the hiding no longer protect "
-                "them: everybody who has the zip can see the folders and file names. The vaults in it stay encrypted with their own passwords.")
+        text = ""
+        if what:
+            text = (f"WARNING: {what} will be UNLOCKED and moved into one zip file. The directory passwords and the hiding no longer protect "
+                    "them: everybody who has the zip can see the folders and file names. The vaults in it stay encrypted with their own passwords.")
         if plain:
             text += f" {plain} file(s) in them are NOT encrypted and can be read by anybody."
+        if pws:
+            text += ("\n" if text else "WARNING: ") + ("Your saved passwords go into the zip file too, still encrypted. ONLY your current admin passkey or "
+                                                       "pattern opens them, also after a reinstall. Do not forget it.")
+        self.zchk.configure(text="I understand: my directories are unlocked, and anybody who has the zip file can look into them" if what else
+                            "I understand: without my current admin passkey or pattern, my saved passwords are lost")
         self.zmsg.configure(text=text, text_color=WARN)
         why = wipe.zip_problem(self.zip_to, self.plan, g)
         self.zip_bad = why
@@ -180,7 +189,7 @@ class Uninstaller(ctk.CTk):
         self.zbox.pack(fill="x", padx=18, pady=(0, 8), before=self.bar)
 
     def _pick_zip(self):
-        p = filedialog.asksaveasfilename(title="Save the unlocked vault directories as", defaultextension=".zip", filetypes=[("Zip file", "*.zip")],
+        p = filedialog.asksaveasfilename(title="Save the zip file as", defaultextension=".zip", filetypes=[("Zip file", "*.zip")],
                                          initialdir=str(self.zip_to.parent), initialfile=self.zip_to.name, confirmoverwrite=False)
         if p:
             self.zip_to = Path(p)
@@ -224,14 +233,21 @@ class Uninstaller(ctk.CTk):
                                                + "\n".join(str(f) for f in foreign[:8]) + "\n\nDelete them too?", icon="warning", default="no"):
             return
         n, moved = wipe.count_data(self.plan, g), wipe.to_zip(self.plan, g)
-        if moved and not messagebox.askyesno("Your directories will be unlocked", "Your vault directories are unlocked and moved into this zip file:\n\n"
-                                             f"{self.zip_to}\n\nFrom then on everybody who can open the zip file sees the folders and file names in it, "
-                                             "without a directory password. The vaults stay encrypted. If a key is in the same zip, only its "
-                                             "password protects the vault.\n\nUnlock them, create the zip file and " + ("continue?" if n else "uninstall ENCVault?"), icon="warning", default="no"):
-            return
-        if (n or not moved) and not messagebox.askyesno("Last question", (f"{n} vault directory, vault, key or backup item(s) will be deleted for good, together with "
+        pws, unlock = any(t.kind == "passwords" for t in moved), any(t.kind != "passwords" for t in moved)
+        if moved:
+            text = ("Your vault directories are unlocked and moved into this zip file:" if unlock else "Your saved passwords are moved into this zip file:") + f"\n\n{self.zip_to}\n\n"
+            if unlock:
+                text += ("From then on everybody who can open the zip file sees the folders and file names in it, without a directory password. The vaults "
+                         "stay encrypted. If a key is in the same zip, only its password protects the vault.\n\n")
+            if pws:
+                text += ("Your saved passwords " + ("are in it too. They " if unlock else "") + "stay encrypted. Only your current admin passkey or pattern "
+                         "opens them, and nobody can reset it.\n\n")
+            text += ("Unlock them, create the zip file and " if unlock else "Create the zip file and ") + ("continue?" if n else "uninstall ENCVault?")
+            if not messagebox.askyesno("Your directories will be unlocked" if unlock else "Your saved passwords", text, icon="warning", default="no"):
+                return
+        if (n or not moved) and not messagebox.askyesno("Last question", (f"{n} item(s) of your own data (saved passwords, vault directories, vaults, keys or backups) will be deleted for good, together with "
                                                      "everything else that is ticked. This cannot be undone.\n\nDelete them?") if n else
-                                   "Uninstall ENCVault now? None of your vaults, keys and backups are deleted.", icon="warning", default="no"):
+                                   "Uninstall ENCVault now? None of your vaults, keys, backups and saved passwords are deleted.", icon="warning", default="no"):
             return
         self.running = True
         self.stop.set()
@@ -240,6 +256,7 @@ class Uninstaller(ctk.CTk):
         self.prog.set(0)
         self.prog.pack(fill="x", padx=18, pady=(20, 4))
         self.stat = self._text("Removing…")
+        self.moved = (unlock, pws)
         self.stays = [str(t.path) for t in wipe.stays(self.plan, g)]
         threading.Thread(target=self._worker, args=(g,), daemon=True).start()
 
@@ -290,10 +307,13 @@ class Uninstaller(ctk.CTk):
         lines = [f"Could not delete: {e}" for e in rep["errors"]] + [f"Not deleted, changed since the review: {r}" for r in rep["refused"]] \
             + [f"Kept: {k}" for k in rep["kept"] if k.split("  (")[0] not in self.stays]
         if rep["zip"]:
-            self._text(f"Your vault directories are unlocked and in this zip file ({rep['zipped']} files, checked):\n{rep['zip']}", text_color=OK)
+            unlock, pws = self.moved
+            what = " and ".join((["your vault directories (unlocked)"] if unlock else []) + (["your saved passwords (encrypted)"] if pws else []))
+            self._text(f"In this zip file: {what}. {rep['zipped']} file(s), checked.\n{rep['zip']}", text_color=OK)
             ghost(self.main, "Show the zip file", lambda: open_location(rep["zip"], True), 140).pack(anchor="w", padx=18, pady=(4, 2))
-            lines += ["Keep the zip file in a safe place: everybody who has it can see the folders and file names in it.",
-                      "The vaults in it are still encrypted. HOW TO OPEN.txt in the zip explains how to open them again.", ""]
+            lines += ["Keep the zip file in a safe place: everybody who has it can see the folders and file names in it."] if unlock else []
+            lines += ["Keep your current admin passkey or pattern: only that opens the saved passwords, also after a reinstall."] if pws else []
+            lines += ["Vaults and passwords in it are still encrypted. HOW TO OPEN.txt in the zip explains how to open them again.", ""]
         if self.plan.skipped:
             lines += ["Not reachable, still locked where they are:"] + [f"    {x}" for x in self.plan.skipped] + [""]
         if self.stays:

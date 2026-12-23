@@ -165,6 +165,7 @@ def make_installer() -> Path:
 
 
 def main() -> int:
+    """Without an option a window asks what to build. --installer builds only the installer, without any window (used on GitHub)."""
     if os.name != "nt":
         raise SystemExit("The Windows programs have to be built on Windows. (From source: python encvault_app.py)")
     prev: Path | None = core.admin_file_path(OUT)
@@ -172,8 +173,11 @@ def main() -> int:
         core.read_admin_file(prev)
     except core.EncVaultError:
         prev = None
-    print("Choose what to build in the window that just opened...", flush=True)
-    want = choose_build(prev)
+    if "--installer" in sys.argv[1:]:
+        want = {"installer": True, "portable": False}
+    else:
+        print("Choose what to build in the window that just opened...", flush=True)
+        want = choose_build(prev)
     if not want:
         raise SystemExit("Cancelled, nothing was built.")
     make_payload({n: run_pyinstaller(n, s, x) for n, (s, x) in PROGRAMS.items()})

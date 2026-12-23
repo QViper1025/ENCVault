@@ -1,20 +1,21 @@
 =====================================================================
-  ENCVault 3.2  -  file encryption for Windows. Works fully offline.
+  ENCVault 3.3  -  file encryption for Windows. Works fully offline.
 =====================================================================
 
   1.  What you get
   2.  Install it, or build it (build.bat)
   3.  The shortcuts
   4.  Encrypt, decrypt, store
-  5.  Backup, restore, move to another computer
-  6.  When something is missing or was interrupted
-  7.  Hidden tags and the Admin Tool
-  8.  Uninstall
-  9.  Passwords: what must never be lost
- 10.  Coming from ENCVault 2.x
- 11.  Security notes and limits
- 12.  Troubleshooting
- 13.  Running from source, self-tests
+  5.  Password manager
+  6.  Backup, restore, move to another computer
+  7.  When something is missing or was interrupted
+  8.  Hidden tags and the Admin Tool
+  9.  Uninstall
+ 10.  What must never be lost
+ 11.  Coming from an older ENCVault
+ 12.  Security notes and limits
+ 13.  Troubleshooting
+ 14.  Running from source, self-tests
 
 
 ---------------------------------------------------------------------
@@ -23,7 +24,8 @@
 ENCVault works fully offline: it never connects to the internet and sends nothing.
 
 ENCVaultSetup.exe       The installer. One file, contains everything below.
-ENCVault.exe            Encrypts and decrypts files. Starts without a password.
+ENCVault.exe            Encrypts and decrypts files. Starts without a password. Its
+                        Passwords tab opens with your admin passkey.
 ENCVaultAdmin.exe       Read-only. Shows the hidden tags and their history, the
                         activity log, and warns about tampered tags.
 ENCVaultUninstall.exe   Removes ENCVault. Vault directories you keep go into a zip file.
@@ -31,7 +33,8 @@ ENCVault Shortcuts      Three shortcuts that can be moved anywhere.
 encvault.admin          Your admin passkey or pattern, stored only as a hash.
 encvault.manifest       Marks the folder as ENCVault, with checksums of the programs.
 TERMS.txt               Terms of use, with the full description of the hidden tags.
-.encvault               (hidden) Settings, history, list of vault directories.
+.encvault               (hidden) Settings, history, list of vault directories, saved
+                        passwords (encrypted).
 
 Every encrypted file becomes two files:
   NAME.encvault   the encrypted data
@@ -49,10 +52,10 @@ INSTALL (you received ENCVaultSetup.exe)
   2. Read the terms of use and tick both boxes. They explain the hidden tags.
   3. Choose a folder and the shortcuts.
   4. Create your own ADMIN PASSKEY (12+ characters, or six random words) or
-     connect at least 8 dots. Write it down. It opens the Admin Tool and the
-     uninstaller. ENCVault itself never asks for it.
+     connect at least 8 dots. Write it down. It opens the password manager, the
+     Admin Tool and the uninstaller. ENCVault itself starts without it.
   Installing again over an existing ENCVault 3 only updates the programs. Your
-  passkey, settings, vault directories and vaults stay.
+  passkey, settings, vault directories, vaults and saved passwords stay.
 
 BUILD (you have the source files with build.bat)
   You do this on a Windows PC with internet access.
@@ -73,7 +76,7 @@ directories and vaults in it stay. You are asked whether to keep the passkey.
 
 The ENCVault folder can be moved. When you move it to ANOTHER drive, Windows copies
 it but may refuse to delete protected vault directories at the old place. Check the
-copy first, then release the old one with the icacls command in section 12 and
+copy first, then release the old one with the icacls command in section 13 and
 delete it.
 
 
@@ -130,11 +133,45 @@ VAULT DIRECTORIES (Library tab)
 
 
 ---------------------------------------------------------------------
-5. BACKUP, RESTORE, MOVE TO ANOTHER COMPUTER
+5. PASSWORD MANAGER (Passwords tab)
+---------------------------------------------------------------------
+OPEN IT
+  Enter your admin passkey or draw your pattern. The tab locks again with "Lock",
+  after 5 minutes without use, and when you close ENCVault.
+
+SAVED
+  "Add password" saves a website or service with username, password and notes.
+  Click a row to copy the password or the username. Double-click it to see or change
+  it. Passwords in the list are hidden until you switch on "Show passwords".
+
+GENERATOR (at the bottom)
+  Password      16 to 64 random characters
+  Passphrase    4 to 10 random words, easier to type
+  256-bit key   for other programs
+  "Save..." stores the result as a new entry. The newest 50 generated passwords are
+  also kept under "Generated", in case you used one and forgot to save it.
+
+GOOD TO KNOW
+  - Everything is in one encrypted file, .encvault\passwords.encpass. Nobody can open
+    it without the admin passkey or pattern, and nobody can reset that.
+  - Copied passwords are cleared from the clipboard after 30 seconds or when you close
+    ENCVault. Windows is asked not to keep them in the clipboard history (Win+V).
+  - A pattern is easier to guess than a long passkey. It protects everything here.
+  - Backups contain the password file, still encrypted. The Dashboard reminds you when
+    it changed since the last backup.
+  - "Import..." adds the passwords of another .encpass file, for example from a backup
+    or an earlier installation. Enter the admin passkey that ENCVault had when that
+    file was saved. Nothing is overwritten: if an entry differs from yours, both stay.
+  - It does not fill in passwords in the browser, and it does not sync.
+
+
+---------------------------------------------------------------------
+6. BACKUP, RESTORE, MOVE TO ANOTHER COMPUTER
 ---------------------------------------------------------------------
 BACK UP (Backup tab)
   Choose a folder on another drive. Unlock the directories you want to include.
-  To keep vaults and keys apart, also fill in "Keys separately in".
+  To keep vaults and keys apart, also fill in "Keys separately in". Saved passwords
+  are always included, as "Saved passwords.encpass".
   Every copy is read back and compared before the backup gets its name.
 
 CHECK
@@ -142,7 +179,8 @@ CHECK
   as a trial, without writing anything. Do this from time to time.
 
 RESTORE
-  Always restores into a new folder. Nothing is overwritten.
+  Always restores into a new folder. Nothing is overwritten. For saved passwords,
+  use Passwords > Import afterwards.
 
 MOVE TO ANOTHER COMPUTER
   Either copy the whole ENCVault folder (if your vault directories are inside it),
@@ -154,7 +192,7 @@ not a backup, because deletions and damage are synced too.
 
 
 ---------------------------------------------------------------------
-6. WHEN SOMETHING IS MISSING OR WAS INTERRUPTED
+7. WHEN SOMETHING IS MISSING OR WAS INTERRUPTED
 ---------------------------------------------------------------------
 The Dashboard shows missing keys, missing or moved directories, vaults without a
 checked backup and interrupted operations. Things that could not be checked, such
@@ -171,7 +209,7 @@ ENCVault never deletes an unidentified file on its own.
 
 
 ---------------------------------------------------------------------
-7. HIDDEN TAGS AND THE ADMIN TOOL
+8. HIDDEN TAGS AND THE ADMIN TOOL
 ---------------------------------------------------------------------
 Every vault, key, recovery key and vault directory carries a hidden tag. TERMS.txt
 lists everything it records. It cannot be switched off.
@@ -210,7 +248,7 @@ ADMIN TOOL
 
 
 ---------------------------------------------------------------------
-8. UNINSTALL
+9. UNINSTALL
 ---------------------------------------------------------------------
   1. Close ENCVault and the Admin Tool.
   2. Start "Open ENCVault Uninstall", or use Windows Settings > Apps > ENCVault.
@@ -218,18 +256,22 @@ ADMIN TOOL
   3. Review the list.
      Ticked:      programs, settings, history, shortcuts, the Windows app list entry
                   and the uninstaller itself
-     NOT ticked   vault directories
-     (yellow box) vaults and keys saved in other folders
+     NOT ticked   saved passwords
+     (yellow box) vault directories
+                  vaults and keys saved in other folders
                   ENCVault backups
                   other vaults and ENCVault copies found by "Deep scan all drives"
      Tick only what should be DELETED. "Save this list" writes the list to a file.
   4. Vault directories you do not tick are UNLOCKED and moved into one zip file. Read
-     the warning, choose where the zip file goes, and tick the box below it.
+     the warning, choose where the zip file goes, and tick the box below it. Saved
+     passwords go into the same zip file, still encrypted.
   5. Type the words shown and confirm. They change to DELETE EVERYTHING as soon as
      you tick something in the yellow box.
   6. Close the window. The uninstaller disappears a few seconds later.
 
-THE ZIP FILE WITH YOUR DIRECTORIES
+THE ZIP FILE WITH YOUR DATA
+  - "Saved passwords.encpass" opens only with the admin passkey or pattern you have NOW,
+    also after a reinstall. To use it again: new ENCVault > Passwords > Import.
   - It opens with a double-click in Windows, one folder per vault directory. Vaults,
     keys and backups that lie in the ENCVault folder are in it too.
   - The directory passwords no longer protect it. The uninstaller does not ask for them,
@@ -258,20 +300,20 @@ The source folder with build.bat is separate. Delete it by hand.
 
 
 ---------------------------------------------------------------------
-9. PASSWORDS: WHAT MUST NEVER BE LOST
+10. WHAT MUST NEVER BE LOST
 ---------------------------------------------------------------------
 File password        Lost: only the recovery key and its code can still open the file.
 .enckey file         Lost: only a backup or the recovery key helps.
 Recovery code        Shown once. Useless without its .encrec file, and vice versa.
 Directory password   Lost: ENCVault no longer opens that directory. The files inside
                      are not encrypted with it, their own passwords still work.
-Admin passkey        Lost: tags cannot be read and the uninstaller stays locked.
-                     Your encrypted files are not affected.
+Admin passkey        Lost: your saved passwords are gone for good, tags cannot be read
+or pattern           and the uninstaller stays locked. Your vaults are not affected.
 Nobody can reset or recover any of these.
 
 
 ---------------------------------------------------------------------
-10. COMING FROM ENCVAULT 2.x
+11. COMING FROM AN OLDER ENCVAULT
 ---------------------------------------------------------------------
 - Your .encvault and .enckey files work unchanged.
 - Vault directories registered by 2.x on this computer are taken over on the first
@@ -281,13 +323,13 @@ Nobody can reset or recover any of these.
   a safe place before uninstalling if you still want to read those tags.
 - ENCVault 3 does not remove or change an installed 2.x. Uninstall 2.x with its own
   uninstaller, and make a backup of your vault directories first.
-- ENCVault 3.0: install or build over it. Its tags stay readable and get a history
-  from now on.
+- ENCVault 3.0 to 3.2: install over it. Passkey, settings and vault directories stay.
+  Tags made by 3.0 stay readable and get a history from now on.
 - Files from the very first version (.keyvault) are not supported.
 
 
 ---------------------------------------------------------------------
-11. SECURITY NOTES AND LIMITS
+12. SECURITY NOTES AND LIMITS
 ---------------------------------------------------------------------
 - AES-256-GCM in 1 MiB blocks, a new random key per file; HMAC-SHA-256 over the
   whole vault, checked first; Argon2id with 256 MiB to 1 GiB for passwords; separate
@@ -297,8 +339,12 @@ Nobody can reset or recover any of these.
 - The directory lock and the Windows delete protection prevent accidents. They are
   not encryption and do not stop an administrator. In many places Windows still
   allows the folder itself to be moved, for example to the Recycle Bin.
-- Whoever knows your admin passkey can unlock all vault directories with the uninstaller,
-  but cannot open the vaults in them.
+- Whoever knows your admin passkey can read all saved passwords and can unlock all vault
+  directories with the uninstaller. They cannot open the vaults in them, unless you
+  saved the vault passwords in the password manager as well.
+- Saved passwords: AES-256-GCM, with a key derived from your admin key, which is itself
+  protected by Argon2id with 512 MiB. While the tab is open, the passwords are in the
+  memory of this computer. No password manager protects against malware on it.
 - The signature in a tag proves which ENCVault folder wrote an entry, not which person.
   Whoever has a copy of your encvault.admin file can write entries in your name.
 - The admin passkey is hashed with Argon2id, but the ENCVault folder can be deleted
@@ -310,7 +356,7 @@ Nobody can reset or recover any of these.
 
 
 ---------------------------------------------------------------------
-12. TROUBLESHOOTING
+13. TROUBLESHOOTING
 ---------------------------------------------------------------------
 build.bat reports BUILD FAILED
     Read the lines above that message. Common causes: Python is missing or was
@@ -330,7 +376,7 @@ Windows warns about an unknown publisher, or the antivirus reacts
 
 
 ---------------------------------------------------------------------
-13. RUNNING FROM SOURCE, SELF-TESTS
+14. RUNNING FROM SOURCE, SELF-TESTS
 ---------------------------------------------------------------------
     pip install -r requirements.txt
     python encvault_app.py
@@ -342,4 +388,5 @@ Windows warns about an unknown publisher, or the antivirus reacts
     python test_store.py              backup, restore, health checks
     python test_admin.py              admin passkey, installer, uninstaller, shortcuts
     python test_tags.py               hidden tags, history, tamper alerts
+    python test_passwords.py          password manager
 The tests use temporary folders only.

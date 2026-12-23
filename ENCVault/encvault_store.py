@@ -13,6 +13,7 @@ from typing import Callable, Iterable, Optional
 
 import encvault_core as core
 import encvault_dirs as dirs
+import encvault_passwords as passwords
 import encvault_tags as tags
 from encvault_core import EncVaultError, FormatError
 
@@ -96,7 +97,8 @@ def _record(folder: Path, man: dict, result: str, tested: int = 0) -> None:
     vk = {f["key_id"] for f in man["files"] if f["role"] == "vault"}
     kk = {f["key_id"] for f in man["files"] if f["role"] in ("key", "recovery")}
     rows.append({"path": str(folder), "id": man["id"], "created_utc": man["created_utc"], "checked_utc": core._now_utc(),
-                 "result": result, "restore_tested": tested, "vault_ids": sorted(vk), "key_ids": sorted(kk)})
+                 "result": result, "restore_tested": tested, "vault_ids": sorted(vk), "key_ids": sorted(kk),
+                 "passwords": next((f["sha256"] for f in man["files"] if f["role"] == "passwords"), "")})
     _save_db(rows)
 
 
@@ -111,7 +113,7 @@ def _manifest_digest(m: dict) -> str:
 
 def create_backup(entries: list[dict], loose: Iterable[Path], dest, key_dest=None, include_settings: bool = False,
                   progress: core.Progress = _noop, cancel: Callable[[], bool] = core._never) -> dict:
-    """Coordinated copy of vaults + keys + directory metadata. With key_dest, key files go to that separate place.
+    """Coordinated copy of vaults + keys + directory metadata + saved passwords. With key_dest, key files go to that separate place.
     The backup folder only gets its final name after every copy was read back and compared."""
     dest = Path(dest)
     sources: list[tuple[Path, str, str]] = []                                   # (source, relative target, dir id)
@@ -142,6 +144,8 @@ def create_backup(entries: list[dict], loose: Iterable[Path], dest, key_dest=Non
                 rel = f"Other files/{p.stem} ({n}){p.suffix}"
             names.add(rel.lower())
             sources.append((p, rel, ""))
+    if passwords.store_path().is_file():                                        # encrypted; opens with the admin passkey
+        sources.append((passwords.store_path(), passwords.EXPORT_NAME, ""))
     if not sources:
         raise EncVaultError("There is nothing to back up yet.")
     stamp, bid = time.strftime("%Y-%m-%d %H%M%S"), core.secrets.token_hex(8)
@@ -200,7 +204,7 @@ def create_backup(entries: list[dict], loose: Iterable[Path], dest, key_dest=Non
 
 
 def _role(p: Path) -> str:
-    return {".encvault": "vault", ".enckey": "key", ".encrec": "recovery"}.get(p.suffix.lower(),
+    return {".encvault": "vault", ".enckey": "key", ".encrec": "recovery", passwords.EXT: "passwords"}.get(p.suffix.lower(),
                                                                              "lock" if p.name == dirs.LOCK_FILE else "other")
 
 
@@ -312,7 +316,7 @@ def restore_backup(folder, dest, key_folder=None, include_settings: bool = False
     core.ensure_space([(dest, total)])
     out = core.unique_path(dest / f"ENCVault Restored {time.strftime('%Y-%m-%d %H%M%S')}")
     out.mkdir()
-    done, report = 0, {"folder": out, "files": 0, "registered": [], "not_registered": [], "vaults_without_key": check["vaults_without_key"]}
+    done, report = 0, {"folder": out, "files": 0, "registered": [], "not_registered": [], "passwords": None, "vaults_without_key": check["vaults_without_key"]}
     try:
         for base, m in parts:
             for f in m["files"]:
@@ -327,6 +331,8 @@ def restore_backup(folder, dest, key_folder=None, include_settings: bool = False
                     raise EncVaultError(f"{f['rel']} changed while restoring.")
                 done += f["size"]
                 report["files"] += 1
+                if f["role"] == "passwords":                            # never mixed in by itself: Passwords > Import does that
+                    report["passwords"] = target
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)                 # only the folder created above
         raise
@@ -451,6 +457,16 @@ def health(unlocked: set, full: bool = False) -> dict:
     unb = [v for v in vaults.values() if v["valid"] and not (v["key_id"] in ok_v and v["key_id"] in ok_k)]
     checks.append(("Backups", "bad" if failed else "warn" if unb else ("skipped" if not vaults else "ok"),
                    ("Locked directories were not checked" if locked else "There are no vaults to back up yet") if not vaults else f"{len(unb)} vault(s) without a verified backup of vault AND key" + (f"; last check {core.local_date(newest)}" if newest else "")))
+    # saved passwords (only if there are any)
+    pst = passwords.state()
+    if pst == "damaged":
+        issue("passwords_damaged", "The file with your saved passwords is damaged", passwords.store_path(), "Disk error or tampering",
+              "Open the Passwords tab. There you can start a new list and import the file from a backup.")
+        checks.append(("Saved passwords", "bad", "The file is damaged"))
+    elif pst != "none":
+        now = passwords.digest()
+        safe = any(b.get("result") == "verified" and b.get("passwords") == now and (Path(b["path"]) / BACKUP_MANIFEST).is_file() for b in _load_db())
+        checks.append(("Saved passwords", "ok" if safe else "warn", "In a verified backup" if safe else "Changed since the last backup, or never backed up"))
     # protection, admin file, programs
     if core.IS_NT:
         weak = [e["name"] for e in locked if not dirs.protection_state(e["path"]).deletion_blocked]

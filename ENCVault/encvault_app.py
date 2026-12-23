@@ -17,7 +17,8 @@ import encvault_core as core
 import encvault_dirs as dirs
 import encvault_store as store
 import encvault_tags as tags
-from encvault_ui import BAD, DIM, OK, TXT, WARN, fit_window, ghost, human, load_words, open_location
+from encvault_passtab import PasswordsTab
+from encvault_ui import BAD, DIM, OK, TXT, WARN, Modal, clipboard_secret, fit_window, ghost, human, load_words, open_location
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -25,56 +26,13 @@ ctk.set_default_color_theme("blue")
 PAD = {"padx": (8, 8), "pady": 5}
 DMIN = dirs.DIR_PASSWORD_MIN
 RED = {"fg_color": "#7d2a2a", "hover_color": "#a33"}
-TABS = ("Dashboard", "Encrypt", "Decrypt", "Library", "Recovery", "Backup", "History", "Generator")
+TABS = ("Dashboard", "Encrypt", "Decrypt", "Library", "Recovery", "Backup", "History", "Passwords")
 WORDS = {"6 words (recommended)": 6, "8 words (very sensitive)": 8, "4 words (basic)": 4}
 STRENGTH = ["", BAD, WARN, OK, OK]
 
 
 # ============================================================================ dialogs
-class _Modal(ctk.CTkToplevel):
-    def __init__(self, master, title: str):
-        super().__init__(master)
-        self.title(title)
-        self.resizable(False, False)
-        self.result = None
-        self.transient(master)
-        self.protocol("WM_DELETE_WINDOW", self._cancel)
-        self.bind("<Escape>", lambda _e: self._cancel())
-        self.body = ctk.CTkFrame(self, fg_color="transparent")
-        self.body.pack(fill="both", expand=True, padx=18, pady=16)
-        self.body.grid_columnconfigure(1, weight=1)
-        self.err = None
-
-    def _finish(self, row: int):
-        self.err = ctk.CTkLabel(self.body, text="", text_color=BAD, wraplength=420, justify="left", anchor="w")
-        self.err.grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        self.update_idletasks()
-        m = self.master
-        x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
-        y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
-        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
-        self.after(80, self._grab)
-
-    def _grab(self):
-        try:
-            self.grab_set()
-            self.focus_force()
-        except tk.TclError:
-            pass
-
-    def _cancel(self):
-        self.result = None
-        self.destroy()
-
-    def _error(self, msg: str):
-        self.err.configure(text=msg)
-
-    def show(self):
-        self.master.wait_window(self)
-        return self.result
-
-
-class PasswordDialog(_Modal):
+class PasswordDialog(Modal):
     """Password prompt; validator(pw) -> error text or None keeps the dialog open on failure."""
 
     def __init__(self, master, title, message, validator=None, button="OK", danger=False):
@@ -109,7 +67,7 @@ class PasswordDialog(_Modal):
         self.destroy()
 
 
-class NewDirDialog(_Modal):
+class NewDirDialog(Modal):
     def __init__(self, master, default_parent: str):
         super().__init__(master, "New hidden vault directory")
         ctk.CTkLabel(self.body, text="Creates a hidden, password-locked directory (e.g. “.work.vault”) in a location "
@@ -151,7 +109,7 @@ class NewDirDialog(_Modal):
         self.destroy()
 
 
-class ChoiceDialog(_Modal):
+class ChoiceDialog(Modal):
     def __init__(self, master, title, message, options: list[str], button="OK"):
         super().__init__(master, title)
         ctk.CTkLabel(self.body, text=message, wraplength=420, justify="left", anchor="w"
@@ -169,7 +127,7 @@ class ChoiceDialog(_Modal):
         self.destroy()
 
 
-class PurgeDialog(_Modal):
+class PurgeDialog(Modal):
     """Step 1: select the directory. Step 2 (unlocked only after step 1): type its password."""
     PLACEHOLDER = "— select a vault directory —"
 
@@ -217,7 +175,7 @@ class PurgeDialog(_Modal):
         self.destroy()
 
 
-class RecoveryCodesDialog(_Modal):
+class RecoveryCodesDialog(Modal):
     """Shows recovery codes exactly once."""
 
     def __init__(self, master, items: list[tuple[str, str]]):
@@ -252,7 +210,7 @@ class App(ctk.CTk):
         self.scan_res: dict | None = None
         self._menu_map: dict[str, Path] = {}
         self._buttons: list = []
-        self._strength_job = None
+        self._strength_job = self._clip_job = self._copied = None
         self._generated = None                         # (phrase, bits) of the last generated passphrase
         self.words = load_words()
 
@@ -271,7 +229,7 @@ class App(ctk.CTk):
         self._build_recovery(self.tabs.tab("Recovery"))
         self._build_backup(self.tabs.tab("Backup"))
         self._build_history(self.tabs.tab("History"))
-        self._build_generator(self.tabs.tab("Generator"))
+        self.passwords = PasswordsTab(self, self.tabs.tab("Passwords"))
         self.refresh_library()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         threading.Thread(target=self._lock_all_startup, daemon=True).start()
@@ -302,6 +260,8 @@ class App(ctk.CTk):
                 self.cancel.set()
             return
         self.scan_stop.set()
+        self.passwords.lock()
+        self._clear_copied()
         for r in self.registry:
             if r["id"] in self.unlocked and dirs.dir_status(r)[0] == "ok":
                 dirs.protect_dir(r["path"])
@@ -415,20 +375,24 @@ class App(ctk.CTk):
             self.run_checks()
         elif t == "Backup":
             self._backup_list()
+        elif t == "Passwords":
+            self.passwords.shown()
 
     def copy_temp(self, text: str):
-        """Copy to clipboard and clear it after 30 s (if unchanged)."""
-        self.clipboard_clear()
-        self.clipboard_append(text)
+        """Copy a secret and clear it again after 30 s, or when ENCVault is closed (if it is still on the clipboard)."""
+        clipboard_secret(self, text)
+        self._copied = text
+        if self._clip_job:
+            self.after_cancel(self._clip_job)
+        self._clip_job = self.after(30_000, self._clear_copied)
 
-        def clear():
-            try:
-                if self.clipboard_get() == text:
-                    self.clipboard_clear()
-            except tk.TclError:
-                pass
-
-        self.after(30_000, clear)
+    def _clear_copied(self):
+        text, self._copied, self._clip_job = self._copied, None, None
+        try:
+            if text and self.clipboard_get() == text:
+                clipboard_secret(self, "")
+        except tk.TclError:                              # nothing on the clipboard, or not text
+            pass
 
     def _toggle_show(self, entries, btn):
         hidden = entries[0].cget("show") == "•"
@@ -1247,6 +1211,8 @@ class App(ctk.CTk):
             return [("Reconnect", lambda: (self._reconnect(i["entry"], i["found"]), self.run_checks()))]
         if k.startswith("dir_") or k in ("missing_key", "vault_gone"):
             return [("Scan all drives", lambda: self._scan_start(True))]
+        if k == "passwords_damaged":
+            return show + [("Open Passwords", lambda: (self.tabs.set("Passwords"), self.passwords.shown()))]
         if k == "backup_failed":
             return show + [("Forget this backup", lambda: (store.forget_backup(i["where"]), self.run_checks()))]
         return show
@@ -1492,6 +1458,7 @@ class App(ctk.CTk):
             else:
                 t = f"Restored and verified {r['files']} files to\n{r['folder']}"
                 t += ("\nAdded to the Library: " + ", ".join(r["registered"])) if r["registered"] else ""
+                t += f"\nSaved passwords: in the Passwords tab choose Import and select {r['passwords'].name} there." if r["passwords"] else ""
                 t += "".join(f"\nNot added: {n} ({why})" for n, why in r["not_registered"]) + warn
             good = good and not nokey
         self.bk_status.configure(text=t, text_color=OK if good else WARN if kind != "verify" or r["ok"] else BAD)
@@ -1545,56 +1512,6 @@ class App(ctk.CTk):
                                                 "uninstaller without a deep scan. ENCVault also forgets which vault a restored file came from.", default="no"):
             core.clear_history()
             self._hist_render()
-
-    # ------------------------------------------------------------------ GENERATOR tab
-    def _build_generator(self, tab):
-        tab.grid_columnconfigure(1, weight=1)
-
-        def row(r, label, controls_builder, gen_cmd):
-            ctk.CTkLabel(tab, text=label).grid(row=r, column=0, sticky="w", **PAD)
-            var = tk.StringVar()
-            ctk.CTkEntry(tab, textvariable=var, state="readonly").grid(row=r, column=1, sticky="ew", **PAD)
-            f = ctk.CTkFrame(tab, fg_color="transparent")
-            f.grid(row=r, column=2, **PAD)
-            controls_builder(f)
-            ctk.CTkButton(f, text="Generate", width=80, command=lambda: gen_cmd(var)).pack(side="left", padx=2)
-            ctk.CTkButton(f, text="Copy", width=56, fg_color="transparent", border_width=1,
-                          command=lambda: var.get() and self.copy_temp(var.get())).pack(side="left", padx=2)
-
-        def pp_controls(f):
-            self.gen_words = ctk.CTkOptionMenu(f, values=[str(i) for i in range(4, 11)], width=60)
-            self.gen_words.set("6")
-            self.gen_words.pack(side="left", padx=2)
-            ctk.CTkLabel(f, text="words").pack(side="left", padx=(0, 6))
-
-        def pw_controls(f):
-            self.gen_len = ctk.CTkOptionMenu(f, values=[str(i) for i in (16, 20, 24, 32, 48, 64)], width=60)
-            self.gen_len.set("24")
-            self.gen_len.pack(side="left", padx=2)
-            ctk.CTkLabel(f, text="chars").pack(side="left", padx=(0, 6))
-
-        def gen_pp(var):
-            if self.words:
-                ph, bits = core.generate_passphrase(self.words, int(self.gen_words.get()))
-                var.set(ph)
-                self.gen_info.configure(text=f"Passphrase: {self.gen_words.get()} words from a 7,776-word list ≈ {bits:.1f} bits of entropy.")
-
-        def gen_pw(var):
-            var.set(core.generate_password(int(self.gen_len.get())))
-            self.gen_info.configure(text="Random password from the OS CSPRNG (lower/upper/digits/symbols).")
-
-        def gen_key(var):
-            k, fp = core.generate_key_hex()
-            var.set(k)
-            self.gen_info.configure(text=f"Independent random 256-bit key (hex). SHA-256 fingerprint: {core.fmt_fingerprint(fp, 8)}")
-
-        row(0, "Passphrase", pp_controls, gen_pp)
-        row(1, "Password", pw_controls, gen_pw)
-        row(2, "256-bit key", lambda f: None, gen_key)
-        self.gen_info = ctk.CTkLabel(tab, text="Everything is generated locally from the operating system's CSPRNG. "
-                                               "Copied values are cleared from the clipboard after 30 s.",
-                                     text_color=DIM, anchor="w", wraplength=800, justify="left")
-        self.gen_info.grid(row=3, column=0, columnspan=3, sticky="w", padx=8, pady=(2, 8))
 
     # ------------------------------------------------------------------ worker -> GUI events
     def _poll(self):

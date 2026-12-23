@@ -1,4 +1,4 @@
-"""Shared screen parts for the ENCVault programs: pattern pad, admin unlock / create panels, tables, small helpers."""
+"""Shared screen parts for the ENCVault programs: pattern pad, admin unlock / create panels, dialogs, tables, small helpers."""
 from __future__ import annotations
 
 import math
@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import messagebox, ttk
 
@@ -60,6 +61,48 @@ def fit_window(win, w: int, h: int, min_w: int, min_h: int) -> None:
     win.geometry(f"{int(w)}x{int(h)}+{max(x0, int(x))}+{max(y0, int(y))}")
 
 
+def clipboard_secret(win, text: str) -> None:
+    """Put a password on the clipboard, or empty the clipboard (text = ""). Windows is asked not to keep it in the clipboard
+    history (Win+V), not to sync it to other devices, and to tell clipboard programs to ignore it."""
+    if core.IS_NT:
+        import ctypes
+        from ctypes import wintypes as w
+        u, k = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+        k.GlobalAlloc.restype, k.GlobalAlloc.argtypes = w.HGLOBAL, [w.UINT, ctypes.c_size_t]
+        k.GlobalLock.restype, k.GlobalLock.argtypes = ctypes.c_void_p, [w.HGLOBAL]
+        k.GlobalUnlock.argtypes = k.GlobalFree.argtypes = [w.HGLOBAL]
+        u.OpenClipboard.argtypes = [w.HWND]
+        u.SetClipboardData.restype, u.SetClipboardData.argtypes = w.HANDLE, [w.UINT, w.HANDLE]
+        u.RegisterClipboardFormatW.restype, u.RegisterClipboardFormatW.argtypes = w.UINT, [w.LPCWSTR]
+
+        def put(fmt: int, data: bytes) -> bool:
+            h = k.GlobalAlloc(0x0002, len(data))                       # movable memory, owned by Windows afterwards
+            p = k.GlobalLock(h) if h else None
+            if not p:
+                return False
+            ctypes.memmove(p, data, len(data))
+            k.GlobalUnlock(h)
+            if u.SetClipboardData(fmt, h):
+                return True
+            k.GlobalFree(h)
+            return False
+
+        if u.OpenClipboard(win.winfo_id()):
+            try:
+                u.EmptyClipboard()
+                if not text:
+                    return
+                for name in ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"):
+                    put(u.RegisterClipboardFormatW(name), bytes(4))
+                if put(13, (text + "\0").encode("utf-16-le")):         # CF_UNICODETEXT
+                    return
+            finally:
+                u.CloseClipboard()
+    win.clipboard_clear()
+    if text:
+        win.clipboard_append(text)
+
+
 def human(n: float) -> str:
     for u in ("B", "KB", "MB", "GB"):
         if n < 1024:
@@ -87,6 +130,49 @@ def open_location(p, select: bool = False):
             messagebox.showinfo("ENCVault", str(p))
     except OSError as e:
         messagebox.showerror("ENCVault", str(e))
+
+
+class Modal(ctk.CTkToplevel):
+    def __init__(self, master, title: str):
+        super().__init__(master)
+        self.title(title)
+        self.resizable(False, False)
+        self.result = None
+        self.transient(master)
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self.bind("<Escape>", lambda _e: self._cancel())
+        self.body = ctk.CTkFrame(self, fg_color="transparent")
+        self.body.pack(fill="both", expand=True, padx=18, pady=16)
+        self.body.grid_columnconfigure(1, weight=1)
+        self.err = None
+
+    def _finish(self, row: int):
+        self.err = ctk.CTkLabel(self.body, text="", text_color=BAD, wraplength=420, justify="left", anchor="w")
+        self.err.grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.update_idletasks()
+        m = self.master
+        x = m.winfo_rootx() + (m.winfo_width() - self.winfo_width()) // 2
+        y = m.winfo_rooty() + (m.winfo_height() - self.winfo_height()) // 3
+        self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+        self.after(80, self._grab)
+
+    def _grab(self):
+        try:
+            self.grab_set()
+            self.focus_force()
+        except tk.TclError:
+            pass
+
+    def _cancel(self):
+        self.result = None
+        self.destroy()
+
+    def _error(self, msg: str):
+        self.err.configure(text=msg)
+
+    def show(self):
+        self.master.wait_window(self)
+        return self.result
 
 
 def load_words() -> list[str]:
@@ -360,7 +446,7 @@ class CreateAdminPanel(ctk.CTkFrame):
 def make_tree(parent, columns: list[tuple[str, int]]) -> ttk.Treeview:
     st = ttk.Style()
     st.theme_use("clam")
-    st.configure("Treeview", background="#1c1c1c", fieldbackground="#1c1c1c", foreground="#dddddd", rowheight=26, borderwidth=0)
+    st.configure("Treeview", background="#1c1c1c", fieldbackground="#1c1c1c", foreground="#dddddd", rowheight=max(26, tkfont.nametofont("TkDefaultFont").metrics("linespace") + 8), borderwidth=0)
     st.configure("Treeview.Heading", background="#2b2b2b", foreground="#dddddd", relief="flat")
     st.map("Treeview", background=[("selected", "#1f538d")], foreground=[("selected", "#ffffff")])
     st.map("Treeview.Heading", background=[("active", "#383838")])

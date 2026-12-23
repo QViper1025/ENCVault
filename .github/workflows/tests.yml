@@ -44,3 +44,6 @@ jobs:
       - name: Hidden tags
         if: ${{ !cancelled() }}
         run: python test_tags.py
+      - name: Password manager
+        if: ${{ !cancelled() }}
+        run: python test_passwords.py

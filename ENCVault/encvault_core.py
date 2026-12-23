@@ -20,7 +20,7 @@ Layers
   GCM AAD per record = header || kind("D"/"M") || index u64; nonce = nonce_prefix || index u32.
 
 Portable layout: everything lives beside the programs.  <program folder>/encvault.admin  (hashed admin key),
-<program folder>/.encvault/ (registry, history, journal, logs).  No installer, no registry, no AppData needed.
+<program folder>/.encvault/ (registry, history, journal, logs, saved passwords).  No installer, no registry, no AppData needed.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ except Exception:                                 # pragma: no cover
     _zxcvbn = None
 
 # ----------------------------------------------------------------------------- constants
-APP_VERSION = "3.2"
+APP_VERSION = "3.3"
 VAULT_MAGIC = b"ENCVLT"
 KEY_MAGIC = b"ENCKEY"
 REC_MAGIC = b"ENCREC"
@@ -701,8 +701,9 @@ def is_busy(path) -> bool:
         return _norm(path) in _HELD
 
 
-def atomic_write(path, data: bytes) -> None:
-    """Unique temp name in the same folder, flushed, then renamed over the target (never a fixed '.tmp' name)."""
+def atomic_write(path, data: bytes, verify: bool = False) -> None:
+    """Unique temp name in the same folder, flushed, then renamed over the target (never a fixed '.tmp' name).
+    verify=True reads the new file back before it replaces the old one."""
     path = Path(path)
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
     try:
@@ -710,6 +711,8 @@ def atomic_write(path, data: bytes) -> None:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
+        if verify and tmp.read_bytes() != data:
+            raise EncVaultError(f"{path.name} was not written correctly (faulty drive?). The old file was kept.")
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -790,7 +793,7 @@ def unique_pair(vault_dir: Path, key_dir: Path, name: str) -> tuple[Path, Path]:
     return _unique_pair_impl(Path(vault_dir), Path(key_dir), name)
 
 
-def delete_tree(path, report: dict, include_foreign: bool = True, secure_ext: tuple = (".enckey", ".encrec"),
+def delete_tree(path, report: dict, include_foreign: bool = True, secure_ext: tuple = (".enckey", ".encrec", ".encpass"),
                 secure_names: tuple = (".vaultlock",), known_ext: tuple = (".encvault", ".enckey", ".encrec", ".part", ".tmp"),
                 known_names: tuple = (".vaultlock", "!PROTECTED-ENCVAULT-DIRECTORY.txt"), keep: Iterable = ()) -> None:
     """Delete a folder tree completely - hidden, system, read-only and empty folders included.
@@ -1505,6 +1508,8 @@ def write_admin_file(path, doc: dict) -> None:
 def read_admin_file(path) -> dict:
     try:
         j = json.loads(Path(path).read_text(encoding="utf-8"))
+        if j["magic"] == "ENCPASS":                       # a password file carries the wrapped admin key that opens it
+            j = j["admin"]
         if j["magic"] != "ENCADMIN" or j["v"] != 2 or j["mode"] not in ("passkey", "pattern"):
             raise ValueError
         KdfParams(int(j["m"]), int(j["t"]), int(j["p"])).validate()

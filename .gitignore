@@ -6,10 +6,11 @@ dist/
 __pycache__/
 *.pyc
 
-# Never publish vaults, keys, backups, settings or the admin passkey file
+# Never publish vaults, keys, saved passwords, backups, settings or the admin passkey file
 *.encvault
 *.enckey
 *.encrec
+*.encpass
 *.keyvault
 encvault.admin
 .encvault/

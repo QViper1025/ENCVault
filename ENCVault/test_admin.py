@@ -102,7 +102,7 @@ plan = W.build_plan(); G = {k for k, _ in W.GROUPS}
 assert {t.path for t in plan.groups["vault_dirs"]} == {w, out} and plan.whole_folder and any("forged" in x for x in plan.skipped), plan
 assert not any(dirs_ == photos for dirs_ in [t.path for ts in plan.groups.values() for t in ts]) and {f.name for f in W.foreign_in(plan, G)} == {"note.docx", "my own file.txt"}, W.foreign_in(plan, G)
 assert [t.path for t in plan.groups["cache"]][0] == sc and "legacy" not in plan.groups and str(old) not in W.manifest_text(plan, G) and len(plan.groups["loose"]) == 3, plan.groups
-DATA, APP = set(W.DATA_GROUPS), G - set(W.DATA_GROUPS); assert DATA == {"vault_dirs", "loose", "backups", "extras"}
+DATA, APP = set(W.DATA_GROUPS), G - set(W.DATA_GROUPS); assert DATA == {"passwords", "vault_dirs", "loose", "backups", "extras"}
 res = d.scan_for_files([str(tmp)], lambda: False, lambda *a: None, lambda p: True, launchers=True); W.add_scan(plan, res)
 assert {t.path for t in plan.groups["extras"]} == {stray, lost.vault_path, lost.key_path}, plan.groups["extras"]
 txt = W.manifest_text(plan, G); assert str(out) in txt and "note.docx" in txt and out.exists()

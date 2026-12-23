@@ -248,7 +248,7 @@ class Setup(ctk.CTk):
                      ).pack(anchor="w", pady=(14, 0))
         self.v_dir.trace_add("write", lambda *_: self._look())
         # passkey
-        ctk.CTkLabel(c, text="Create your admin passkey or pattern. It opens the Admin Tool, which reads the hidden tags, and the uninstaller. "
+        ctk.CTkLabel(c, text="Create your admin passkey or pattern. It opens the password manager, the Admin Tool, which reads the hidden tags, and the uninstaller. "
                              "ENCVault itself starts without it. Only a hash is saved on this computer, so nobody can look it up for you.",
                      text_color=DIM, wraplength=680, justify="left").pack(anchor="w", pady=(4, 10))
         self.admin = CreateAdminPanel(c, load_words())

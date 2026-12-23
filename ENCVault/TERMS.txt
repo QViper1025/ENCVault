@@ -1,5 +1,5 @@
 ENCVAULT - TERMS OF USE
-Version 1, 23 December 2026
+Version 2, 23 December 2026
 
 "ENCVault" is this software. "The provider" is the person or company you received it from.
 "You" are the person who installs or uses it.
@@ -36,6 +36,8 @@ Who can read it:
     entry, and whether the tag was damaged or altered.
   - ENCVault does not send tags, or anything else, to the provider or over the internet.
 
+Passwords in the password manager are never written into a tag, the history or a log.
+
 If you give a vault to somebody else, or give one back, the tag goes with it. Do not use ENCVault for files where this
 information must not be passed on.
 
@@ -44,6 +46,9 @@ information must not be passed on.
 
 Nobody can recover a lost password, admin passkey, recovery code or key file, including the provider. Without them your
 data is lost for good. Keep them safe and keep a separate copy of everything that matters to you.
+
+Your admin passkey or pattern also protects the passwords you save in the password manager. If you lose it, those
+passwords are lost. Anybody who knows it and can use your computer can read all of them.
 
 
 3. NO SECURITY GUARANTEE
@@ -62,12 +67,15 @@ about other people in their tags, you are responsible for being allowed to do so
 
 5. UNINSTALLING
 
-The uninstaller removes the programs, settings and history. Vaults, keys and backups are not deleted unless you tick
-them. What it deletes cannot be recovered. You need your admin passkey or pattern to start it.
+The uninstaller removes the programs, settings and history. Vaults, keys, backups and saved passwords are not deleted
+unless you tick them. What it deletes cannot be recovered. You need your admin passkey or pattern to start it.
 
 Vault directories that you do not tick are UNLOCKED and moved into one zip file. After that, their directory passwords
 no longer protect them: everybody who has the zip file can see the folders and file names in it. The vaults in it stay
 encrypted with their own passwords. The uninstaller warns you before it does this.
+
+Saved passwords that you do not tick go into the same zip file. They stay encrypted, and only the admin passkey or
+pattern you had before uninstalling opens them.
 
 
 6. NO WARRANTY AND LIABILITY

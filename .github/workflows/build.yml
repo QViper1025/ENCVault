@@ -1,0 +1,37 @@
+name: Build installer
+
+# Builds ENCVaultSetup.exe from the source code on a clean Windows computer of GitHub.
+# The result is attached to the run as "ENCVaultSetup" for 30 days.
+on:
+  push:
+    branches: [main]
+    paths: ["ENCVault/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ENCVault
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt
+      - run: python encvault_build.py --installer
+      - name: Checksum
+        run: certutil -hashfile dist\ENCVaultSetup.exe SHA256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ENCVaultSetup
+          path: ENCVault/dist/ENCVaultSetup.exe
+          if-no-files-found: error
+          retention-days: 30

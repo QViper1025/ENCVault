@@ -1,9 +1,9 @@
 """ENCVault uninstaller engine (no GUI): finds, shows and removes EVERYTHING that belongs to ENCVault.
 
 Always offered: programs, the ENCVault folder, and shortcuts wherever they were moved.
-Only if the user ticks them (DATA_GROUPS): vault directories, loose vaults and keys, backups, results of the deep scan.
-Vault directories that are NOT ticked are unlocked and moved into one zip file, together with vault data that lies in the
-ENCVault folder. The zip is read back and compared before anything is deleted; if it cannot be written, nothing happens.
+Only if the user ticks them (DATA_GROUPS): saved passwords, vault directories, loose vaults and keys, backups, results of the deep scan.
+Vault directories that are NOT ticked are unlocked and moved into one zip file, together with the saved passwords (still
+encrypted) and with vault data that lies in the ENCVault folder. The zip is read back and compared before anything is deleted; if it cannot be written, nothing happens.
 A vault, key or backup that was not listed AND ticked is never lost, even inside a folder that is otherwise removed.
 Every target is identified by content (directory ID, file header, build manifest), re-checked immediately before it is
 deleted, and links/junctions are never followed.
@@ -25,20 +25,22 @@ from typing import Callable, Optional
 
 import encvault_core as core
 import encvault_dirs as dirs
+import encvault_passwords as passwords
 import encvault_store as store
 
 GROUPS = [("program", "The ENCVault programs, settings and history, including this uninstaller"),
           ("cache", "Shortcuts, the Windows app list entry and the location hint in AppData"),
+          ("passwords", "Saved passwords of the password manager"),
           ("vault_dirs", "Vault directories, with all vaults and keys inside"),
           ("loose", "Vaults, keys and recovery files saved in other folders"),
           ("backups", "ENCVault backups"),
           ("extras", "Other vaults, keys and ENCVault copies found by the deep scan")]
-DATA_GROUPS = ("vault_dirs", "loose", "backups", "extras")          # unticked unless the user decides otherwise
-DATA_EXTS = (*dirs.ENC_EXTS, ".keyvault")
+DATA_GROUPS = ("passwords", "vault_dirs", "loose", "backups", "extras")          # unticked unless the user decides otherwise
+DATA_EXTS = (*dirs.ENC_EXTS, ".keyvault", passwords.EXT)
 SOURCE_FILES = ("encvault_app.py", "encvault_admin.py", "encvault_uninstall.py", "encvault_launcher.py", "encvault_build.py",
-                "encvault_core.py", "encvault_dirs.py", "encvault_tags.py", "encvault_store.py", "encvault_wipe.py", "encvault_ui.py",
+                "encvault_core.py", "encvault_dirs.py", "encvault_tags.py", "encvault_passwords.py", "encvault_passtab.py", "encvault_store.py", "encvault_wipe.py", "encvault_ui.py",
                 "encvault_setup.py", "eff_large_wordlist.txt", "requirements.txt", "build.bat", "README.txt", "TERMS.txt",
-                "test_core.py", "test_dirs.py", "test_store.py", "test_admin.py", "test_tags.py")
+                "test_core.py", "test_dirs.py", "test_store.py", "test_admin.py", "test_tags.py", "test_passwords.py")
 PROGRAMS = ("ENCVault.exe", "ENCVaultAdmin.exe", "ENCVaultUninstall.exe")
 INSTALL_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ENCVault3"      # written by ENCVaultSetup.exe
 
@@ -46,7 +48,7 @@ INSTALL_REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ENCVault3"  
 @dataclass
 class Target:
     path: Path
-    kind: str                       # dir | file | datafile | backup | program | shortcut | hint | registry
+    kind: str                       # dir | file | datafile | passwords | backup | program | shortcut | hint | registry
     ident: str = ""                 # directory ID / backup ID / build ID
     note: str = ""
     foreign: list = field(default_factory=list)
@@ -194,6 +196,8 @@ def build_plan() -> Plan:
             seen.add(n)
             g[group].append(t)
 
+    if passwords.store_path().is_file():
+        add("passwords", Target(passwords.store_path(), "passwords", note="encrypted, opens with your admin passkey or pattern"))
     for e in dirs.load_registry():
         code, why = dirs.dir_status(e)
         if code == "ok":
@@ -290,11 +294,11 @@ def add_scan(plan: Plan, res: dict) -> int:
 
 
 def to_zip(plan: Plan, groups: set) -> list[Target]:
-    """What is unlocked and moved into the zip: every vault directory that is not ticked, and - because the ENCVault folder
-    disappears - other vault data in that folder. Vaults, keys and backups in other folders stay where they are."""
+    """What is moved into the zip: every vault directory that is not ticked (unlocked), the saved passwords (still encrypted),
+    and - because the ENCVault folder disappears - other vault data in that folder. Vaults, keys and backups in other folders stay where they are."""
     if "program" not in groups:
         return []
-    out = [t for k in ("vault_dirs", "extras") if k not in groups for t in plan.groups[k] if t.kind == "dir" and not t.other]
+    out = [t for k in ("passwords", "vault_dirs", "extras") if k not in groups for t in plan.groups[k] if t.kind in ("dir", "passwords") and not t.other]
     if plan.whole_folder:
         out += [t for k in ("loose", "backups") if k not in groups for t in plan.groups[k] if dirs.is_within(t.path, core.PROGRAM_DIR)]
     return [t for t in out if not any(t is not o and dirs.is_within(t.path, o.path) for o in out)]
@@ -330,7 +334,7 @@ def manifest_text(plan: Plan, groups: set, zip_to=None) -> str:
     L = [f"ENCVault uninstall list  {core._now_utc()}", ""]
     goes, moved = set(foreign_in(plan, groups)), to_zip(plan, groups)
     if moved:
-        L += ["[UNLOCK AND MOVE INTO ONE ZIP FILE]" + (f"  {zip_to}" if zip_to else "")]
+        L += [("[UNLOCK AND MOVE INTO ONE ZIP FILE]" if any(t.kind == "dir" for t in moved) else "[MOVE INTO ONE ZIP FILE]") + (f"  {zip_to}" if zip_to else "")]
         for t in moved:
             L.append(f"    {t}")
             L += [f"        not encrypted, readable in the zip: {f}" for f in t.foreign]
@@ -351,13 +355,14 @@ def manifest_text(plan: Plan, groups: set, zip_to=None) -> str:
 
 # ----------------------------------------------------------------------------- one zip file for the directories that are kept
 ZIP_OTHER = "Other files from the ENCVault folder"
-ZIP_NOTE = """YOUR ENCVAULT DIRECTORIES
-=========================
-ENCVault was uninstalled on {date}. These vault directories were unlocked and put into this zip file:
+ZIP_NOTE = """YOUR ENCVAULT DATA
+==================
+ENCVault was uninstalled on {date}. This was put into this zip file:
 
 {names}
-
-- The directory passwords are no longer needed. Anybody who has this zip file can see the folders and the file names.
+{passwords}
+VAULT DIRECTORIES, VAULTS AND KEYS
+- Vault directories were unlocked. The directory passwords are no longer needed. Anybody who has this zip file can see the folders and the file names.
 - Vaults (.encvault) are still encrypted. To open one you need its key (.enckey) AND the password of that file.
 - If a vault and its key are both in here, only the password protects it. Keep this zip file in a safe place.
 - Files that ENCVault did not encrypt can be read by anybody.
@@ -369,6 +374,13 @@ OPEN A VAULT AGAIN
 
 LOCK THE FILES AGAIN
   In ENCVault: Library > New directory, then Import files. Afterwards delete the extracted folder and this zip file.
+"""
+ZIP_PASSWORDS = """
+SAVED PASSWORDS
+- "Saved passwords.encpass" holds the passwords from the Passwords tab. It is still encrypted.
+- Only the admin passkey or pattern you had BEFORE uninstalling opens it. Do not lose it: nobody can reset it.
+- To use them again: extract the zip file, install ENCVault, open the Passwords tab with your new admin passkey, choose
+  Import, select "Saved passwords.encpass" and enter the OLD admin passkey or pattern.
 """
 
 
@@ -421,7 +433,7 @@ def _zip_list(plan: Plan, groups: set) -> list[tuple[Path, str, Optional[os.stat
     def fail(e):
         raise e
 
-    out, used = [], {ZIP_OTHER.lower()}
+    out, used = [], {ZIP_OTHER.lower(), passwords.EXPORT_NAME.lower()}
     ticked = [t.path for k in DATA_GROUPS if k in groups for t in plan.groups[k]]          # deleted, so not copied either
     for t in to_zip(plan, groups):
         if not t.path.exists():
@@ -437,6 +449,8 @@ def _zip_list(plan: Plan, groups: set) -> list[tuple[Path, str, Optional[os.stat
                 n += 1
                 base = f"{stem} ({n})"
             used.add(base.lower())
+        elif t.kind == "passwords":
+            base = passwords.EXPORT_NAME
         else:
             base = f"{ZIP_OTHER}/{t.path.relative_to(core.PROGRAM_DIR).as_posix()}"
         if t.path.is_file():
@@ -482,7 +496,8 @@ def make_zip(plan: Plan, groups: set, dest, progress: Callable[[float, str], Non
         with open(tmp, "xb") as f:
             with zipfile.ZipFile(f, "w", zipfile.ZIP_STORED, allowZip64=True) as z:
                 tops = sorted({a.split("/")[0] for _p, a, _s in items}, key=str.lower)
-                z.writestr("HOW TO OPEN.txt", ZIP_NOTE.format(date=time.strftime("%Y-%m-%d"), names="\n".join(f"    {n}" for n in tops))
+                z.writestr("HOW TO OPEN.txt", ZIP_NOTE.format(date=time.strftime("%Y-%m-%d"), names="\n".join(f"    {n}" for n in tops),
+                                                                  passwords=ZIP_PASSWORDS if passwords.EXPORT_NAME in tops else "")
                            .replace("\n", "\r\n").encode("utf-8-sig"))
                 for p, arc, st in items:
                     if st is None:
@@ -540,7 +555,7 @@ def _still_same(t: Target) -> Optional[str]:
         return "a different directory is now at this place"
     if t.kind == "file" and not _is_enc_file(t.path):
         return "it is no longer an ENCVault file"
-    if t.kind == "datafile" and not (t.path.is_file() and t.path.suffix.lower() in DATA_EXTS):
+    if t.kind in ("datafile", "passwords") and not (t.path.is_file() and t.path.suffix.lower() in DATA_EXTS):
         return "it is no longer an ENCVault file"
     if t.kind == "shortcut" and not _is_launcher(t.path):
         return "it is not a shortcut of ENCVault"
