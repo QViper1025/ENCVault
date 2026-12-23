@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in ENCVault does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach real vaults, key files, passwords or your `encvault.admin` file.** Check screenshots for private names.
+        For a security problem, use [Report a vulnerability](https://github.com/QViper1025/ENCVault/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open the Encrypt tab
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ENCVault version
+      description: Shown next to the name in the ENCVault window
+      placeholder: "3.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options: [Windows 11, Windows 10, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: For example a report from the Dashboard, exported with "without names and paths" ticked
