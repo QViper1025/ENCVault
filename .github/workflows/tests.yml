@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    paths: ["ENCVault/**", ".github/workflows/tests.yml"]
+  pull_request:
+    paths: ["ENCVault/**", ".github/workflows/tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows, Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: ENCVault
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r requirements.txt
+      - name: Encryption, tampering, power cuts
+        run: python test_core.py
+      - name: Vault directories
+        if: ${{ !cancelled() }}
+        run: python test_dirs.py
+      - name: Backup and restore
+        if: ${{ !cancelled() }}
+        run: python test_store.py
+      - name: Admin passkey, installer, uninstaller
+        if: ${{ !cancelled() }}
+        run: python test_admin.py
+      - name: Hidden tags
+        if: ${{ !cancelled() }}
+        run: python test_tags.py

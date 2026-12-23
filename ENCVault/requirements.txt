@@ -1,0 +1,5 @@
+cryptography>=42
+argon2-cffi>=23.1
+customtkinter>=5.2.2,<7
+zxcvbn>=4.4.28,<5
+pyinstaller>=6.10,<7

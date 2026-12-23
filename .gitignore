@@ -1,0 +1,17 @@
+# Created by build.bat
+.venv/
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+
+# Never publish vaults, keys, backups, settings or the admin passkey file
+*.encvault
+*.enckey
+*.encrec
+*.keyvault
+encvault.admin
+.encvault/
+.*.vault/
+admin.key

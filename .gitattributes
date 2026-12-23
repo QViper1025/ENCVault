@@ -1,0 +1,4 @@
+# Keep the source files byte for byte as they are: build.bat and the text files need Windows line endings.
+ENCVault/** -text
+*.exe binary
+*.png binary
